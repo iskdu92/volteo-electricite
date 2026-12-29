@@ -1,0 +1,153 @@
+sb_publishable_7TWw6_9Ni5fCoA1-eJebog_x8AJmZ2u
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Administration - Voltéo</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111318;color:#fff;font-family:Arial,sans-serif;padding:25px}
+main{max-width:900px;margin:50px auto}
+.card{background:#1b1f27;padding:28px;border-radius:14px;border:1px solid #30343c}
+h1{color:#ffc928}
+input{width:100%;padding:14px;margin:9px 0;border-radius:7px;border:0;font-size:16px}
+button{padding:13px 20px;background:#ffc928;border:0;border-radius:7px;font-weight:bold;cursor:pointer;margin-top:10px}
+.secondary{background:#333;color:white}
+.item{padding:16px;margin-top:12px;background:#252a33;border-radius:8px}
+.muted{color:#aeb4bf}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>VOLTÉO. Administration</h1>
+
+<section id="login" class="card">
+<h2>Connexion administrateur</h2>
+<p class="muted">Connecte-toi pour consulter tes demandes de devis.</p>
+<form id="loginForm">
+<input id="email" type="email" placeholder="Adresse e-mail" required>
+<input id="password" type="password" placeholder="Mot de passe" required>
+<button type="submit">Se connecter</button>
+</form>
+<p id="loginMessage"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>Tableau de bord</h2>
+<p id="welcome"></p>
+<button class="secondary" id="logout">Déconnexion</button>
+<h2>Demandes de devis</h2>
+<div id="requests">Chargement...</div>
+</div>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL = "https://xhrtrrygasqocetdjekz.supabase.co";
+const SUPABASE_KEY = "COLLE_TA_PUBLISHABLE_KEY_ICI";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const login = document.getElementById("login");
+const dashboard = document.getElementById("dashboard");
+const message = document.getElementById("loginMessage");
+
+async function showDashboard(user) {
+  login.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+  document.getElementById("welcome").textContent =
+    "Connecté : " + user.email;
+
+  const requestsBox = document.getElementById("requests");
+  requestsBox.textContent = "Chargement des demandes...";
+
+  const { data: businesses, error: businessError } =
+    await db.from("businesses")
+      .select("id,name")
+      .eq("owner_id", user.id);
+
+  if (businessError || !businesses || businesses.length === 0) {
+    requestsBox.textContent =
+      "Aucune entreprise associée à ce compte.";
+    return;
+  }
+
+  const ids = businesses.map(b => b.id);
+
+  const { data: requests, error } = await db
+    .from("quote_requests")
+    .select("*")
+    .in("business_id", ids)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    requestsBox.textContent =
+      "Impossible de charger les demandes.";
+    return;
+  }
+
+  if (!requests || requests.length === 0) {
+    requestsBox.textContent = "Aucune demande reçue pour le moment.";
+    return;
+  }
+
+  requestsBox.innerHTML = "";
+
+  requests.forEach(r => {
+    const item = document.createElement("div");
+    item.className = "item";
+
+    const name = document.createElement("h3");
+    name.textContent = r.customer_name || "Client";
+
+    const phone = document.createElement("p");
+    phone.textContent = "Téléphone : " + (r.customer_phone || "Non renseigné");
+
+    const email = document.createElement("p");
+    email.textContent = "E-mail : " + (r.customer_email || "Non renseigné");
+
+    const service = document.createElement("p");
+    service.textContent = "Prestation : " + (r.service || "Non précisée");
+
+    const details = document.createElement("p");
+    details.textContent = "Message : " + (r.message || "Aucun message");
+
+    item.append(name, phone, email, service, details);
+    requestsBox.appendChild(item);
+  });
+}
+
+document.getElementById("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  message.textContent = "Connexion en cours...";
+
+  const { data, error } = await db.auth.signInWithPassword({
+    email: document.getElementById("email").value,
+    password: document.getElementById("password").value
+  });
+
+  if (error) {
+    message.textContent = "Erreur : vérifie ton e-mail et ton mot de passe.";
+    return;
+  }
+
+  await showDashboard(data.user);
+});
+
+document.getElementById("logout").addEventListener("click", async () => {
+  await db.auth.signOut();
+  dashboard.classList.add("hidden");
+  login.classList.remove("hidden");
+});
+
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (data.session) await showDashboard(data.session.user);
+})();
+</script>
+</body>
+</html>
